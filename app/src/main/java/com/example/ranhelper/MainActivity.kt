@@ -32,10 +32,6 @@ class MainActivity : Activity() {
             isChecked = p.getBoolean("iconOn", true)
         }
         col.addView(icon)
-        col.addView(label("Buff icon X (fraction of width)"))
-        val ix = field(p.getFloat("ix", 0.782f).toString()); col.addView(ix)
-        col.addView(label("Buff icon Y (fraction of height)"))
-        val iy = field(p.getFloat("iy", 0.906f).toString()); col.addView(iy)
         val always = CheckBox(this).apply {
             text = "Tap pick-up even if \"Destiny Box\" isn't detected"
             isChecked = p.getBoolean("always", false)
@@ -64,8 +60,6 @@ class MainActivity : Activity() {
                         .putInt("burst", burst.text.toString().toIntOrNull() ?: 4)
                         .putInt("buffSecs", buff.text.toString().toIntOrNull() ?: 300)
                         .putBoolean("iconOn", icon.isChecked)
-                        .putFloat("ix", ix.text.toString().toFloatOrNull() ?: 0.782f)
-                        .putFloat("iy", iy.text.toString().toFloatOrNull() ?: 0.906f)
                         .putBoolean("always", always.isChecked)
                         .putBoolean("macroOn", macro.isChecked).apply()
                     s.showOverlayAndStart()

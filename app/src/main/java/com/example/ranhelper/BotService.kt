@@ -28,7 +28,7 @@ class BotService : AccessibilityService() {
     companion object {
         var instance: BotService? = null
         const val RED_MIN = 0.06f
-        const val TMPL_MAX = 30f
+        const val TMPL_MAX = 38f
         // PW icon cut from the screenshot you sent, and where it sits on screen (fractions)
         const val DEFAULT_TMPL = "QkcvJTAmJRweLCEgKyMeKiMeLSUhLCIeOCIfNSMcMiUeLiQaNx8ZMhgbIS0iQEEnODorLC8vhVxh052X0ZyV0p2V0ZuV0JeQzpCG0aSR6dG55NW55b2lgE9LHycjOSkkOjcuOTUyl1pX5o+O4o+T4o+a4JGU6YWT14197sqx/vHZ+Oq01opTijYqLCkpLioiODcnNTgvlVVT7o+C6JKD4pGK7o6C6ouG16lw++ue+u+n29Ju0YtAaRoENS0vLS4jPD4nMDktlldZ6pCD54+F5JGJ9YuD6YqA5rBs99119OFz+N1w3oVLbhkEMzAwLiwkNjclMTktnFhb5IyY34+b4ZKO4IqR6Wts41UvyX8W4qsj5HEhyw4IiAoALysrKC4nMTEmMjcroERG4Xx17JJ975Ns5HldsxwO1wUG3VkT428U3Q4D7wICmg0BMTAqLDMrNDMtODYziQ0Jv0EZ7XIk1l4f8W4p6FoYzxMM60AT1RMG7wMR6QUFkQwCNy4qLTMjLzAlMzMwkAsHyk4m8HZCgAgAukgn+I5OrC0WrBkMvSURtxcNzRoPjA0COzEsJzYhMC4lLCsqjQ8IxVw8+ap97Zl69qZ/6INd7ZJ6rWI7+KOCrmE92WNFjAwEOzcuJTIhODQsKSopjA4Gu3NR68Slu2BLz1RAqR4U2Xhn57GZ9ayW2qyKtkwxixACMTIpMjYkNDUrKjAujw8Fxn5x8cTEohML7gYE6wQUymVQ/dW+x46F+9TBuCkglBAGKiwhNysqNjUwLCszkRQRy4WF9MvOsR4e/AcQ+A4cvk5B8MGwp3Bu8rerxikfoBUPMS0jMy0rODElLi8kqDAs2ERLw1FI4TU2/SMk8ywh9iYr3Cwt2DM33TM97jpBqyguLjYnLS4rOSoqMjU0bTAxtEJKqkVEq0M/rz06mT86oDw4pjw3okI5n0NDqkNRZDAyKTMlNi0vMzQrJTQ0Li4sODYwMjU1NzEyPDA1JistIyYrLB8oKyUqJikfKC0eKDUsMigqPjQw"
     }
@@ -41,6 +41,7 @@ class BotService : AccessibilityService() {
     private var recorder: RecorderView? = null
     private var holdUntil = 0L
     private var buffSeen = false
+    private var locked = false // manual LOCK: treat the buff as on until UNLOCK
     private var clearCount = 0
 
     private val wm get() = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -76,7 +77,20 @@ class BotService : AccessibilityService() {
         val b3 = Button(this).apply { text = "TEST"; setOnClickListener { test() } }
         val b4 = Button(this).apply { text = "CAL"; setOnClickListener { calibrate() } }
         bStart = b1
-        val row = LinearLayout(this).apply { addView(b1); addView(b2); addView(b3); addView(b4) }
+        val b5 = Button(this).apply {
+            text = if (locked) "UNLOCK" else "LOCK"
+            setOnClickListener {
+                locked = !locked
+                text = if (locked) "UNLOCK" else "LOCK"
+                Toast.makeText(this@BotService,
+                    if (locked) "Locked: no pick-ups until you press UNLOCK" else "Unlocked: automatic again",
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
+        val row = LinearLayout(this).apply {
+            addView(b1); addView(b2); addView(b3); addView(b4); addView(b5)
+            for (i in 0 until childCount) (getChildAt(i) as Button).apply { textSize = 12f; minWidth = 0; minimumWidth = 0 }
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -304,6 +318,7 @@ class BotService : AccessibilityService() {
 
     private fun handle(text: String, iconOn: Boolean) {
         if (!running) return
+        if (locked) { next(); return }
         val norm = text.lowercase().filter { it.isLetter() }
         val now = System.currentTimeMillis()
         val useIcon = prefs.getBoolean("iconOn", true)
@@ -329,14 +344,14 @@ class BotService : AccessibilityService() {
         val boxSeen = "destinybox" in norm
         val always = prefs.getBoolean("always", false)
         val afterBurst = {
-            if (prefs.getBoolean("macroOn", false) && Macro.exists(this) && !buffSeen) playMacro { next() } else next()
+            if (prefs.getBoolean("macroOn", false) && Macro.exists(this) && !buffSeen && !locked) playMacro { next() } else next()
         }
         if (boxSeen || always) burst(prefs.getInt("burst", 4), afterBurst) else afterBurst()
     }
 
     /** Several pick-up taps in a row, because auto-skill keeps the character busy. */
     private fun burst(n: Int, done: () -> Unit, first: Boolean = true) {
-        if (n <= 0 || !running) { done(); return }
+        if (n <= 0 || !running || locked) { done(); return }
         val go = {
             tap(prefs.getFloat("x", 0.958f) * sw(), prefs.getFloat("y", 0.725f) * sh())
             handler.postDelayed({ burst(n - 1, done, false) }, jd(1100))
